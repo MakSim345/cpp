@@ -1,169 +1,105 @@
+// TDiff - time difference utility for batch files / shell scripts.
+//
+// First run stores the current time in a file; second run prints how long
+// passed since the first run and removes the file.
+//
+// Uses std::chrono::steady_clock: it never jumps (unlike the wall clock) and on
+// both Windows (QueryPerformanceCounter) and Linux (CLOCK_MONOTONIC) it counts
+// from system boot, so values written by one process are valid in the next.
+
 #include "gen.h"
-#include "utils.h"
-#include <sys/timeb.h>
-#include "TCHAR.h"
 
-int main(int argc, char *argv[], char *envp[]) 
+namespace
 {
-    long LastTimeIn=0;    
-    long LastTimeInMS = 0;    
-    int RValue = false;
-    int Counter=0;  
-    int CaptureModeHex = 0;
-    int i=0;
-    int NewChar=0;
-        
-#ifdef FILE_OUTPUT
-    int nOpenFileToken = 0;
-    char *FileNameF = "TimeSt.log";
-    FILE *fi = NULL; 
- 
-    // open the file for input:    
-    if ( (fi = fopen(FileNameF, "a+") ) != NULL)
-    {
-        // printf ("file %s was open succesfully\n", FileNameF);
-        nOpenFileToken = 1;
-    }
-    else
-    {
-        printf ("file %s was not open\n", FileNameF);
-        getchar(); // pause, xyLe...
-        nOpenFileToken = 0;
-    }
-      
-    fprintf(fi, "Start time: %d\n", Get1msTime());
-#endif// FILE_OUTPUT
- 
-    FILE *file;  
-    char load_string[250];
-    char file_name [50];
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono;
 
-    //printf ("argc = %d\n", argc);
+const char* const kStampFile = "_txapl.log";
 
-    if (argc > 1)
-    {
-        if ( (strcmp(argv[1], "/?") ==0) || (strcmp(argv[1], "-?") ==0) || (strcmp(argv[1], "help") ==0) )
-        {
-            PrintIntroduction();
-            return 1;
-        }
-    }
-
-    sprintf(file_name, "%s", "_txapl.log"); 
-    file = fopen(file_name, "r" ); //"r" == read only existing file
-     
-    if( file != 0 ) 
-    {
-        long lTimeDiff=0;
-        // Get ms value from file and substract it:
-        fread(load_string,1,sizeof(load_string), file);
-  
-        // printf( "The time was %ld\n", load_string);  
-        // printf( "The time is  %ld\n", GetTickCount());
-        // count time difference:
-        lTimeDiff = GetTickCount() - atoi(load_string);
-        // printf( "The primary time difference: %ld ms\n", lTimeDiff);
-        if (lTimeDiff < 1000)
-        {
-            printf("Operation took %ld ms.\n", lTimeDiff);
-        }
-        else
-        {
-            lTimeDiff = (lTimeDiff/1000);
-            printf("Operation took %ld sec.\n", lTimeDiff);  
-        }
-        fclose(file);
-        // remove file !!
-        remove ("_txapl.log");
-        return 1;   
-    }
-    else
-    {
-        // create file and write time there:
-        //printf( "The time is %ld\n", GetTickCount());   
-        //printf( "File %s does not exist!!!\n", file_name);
-  
-        sprintf(load_string, "%ld", GetTickCount() );
-        strcat(load_string, "\n"); //  
-        file = fopen(file_name, "w" ); //"w" == read only existing file
-        if( file != 0 ) 
-            fwrite(load_string, strlen(load_string)+1, 1, file );                
-        else
-            printf( "Error during save to file %s\n", file_name);
-        fclose(file);
-        return 1;   
-    }
- 
-#ifdef WAIT_APPLICATION
-  
-    i = atoi(argv[1]);
-    
-    if( ( i >= 100) && (i <= 100000))
-    { 
-        // printf ( "OK. argument = %d\n", i );
-    }
-    else
-    {
-        // RValue = true; // END mark
-        if ( (strcmp(argv[1], "/?") ==0) || (strcmp(argv[1], "-?") ==0) || (strcmp(argv[1], "help") ==0) )
-        {
-            PrintIntroduction();
-        }
-        return 1;
-        // printf ( "ERR. argument = %d\n", i );
-    }
-#endif WAIT_APPLICATION
-
-//*************MAIN LOOP*****************//
- do 
- {    
-  if ((( Get1msTimeMS() - LastTimeInMS)>10-1) || (LastTimeInMS > Get1msTimeMS() ))
-    {    
-        //printf ("Time: %ld.\n",Get1msTimeMS());
-        Counter = Counter + 10;
-        if (Counter >= i)
-        {
-            // printf ("Time: %ld.\n",Get1msTimeMS());
-            RValue = true; // END mark
-        } 
-        LastTimeInMS = Get1msTimeMS();
-   }   
-
-#ifdef DOS_MODE    
-    if ((( Get1msTime() - LastTimeIn)>100-1) || (LastTimeIn > Get1msTime() ))
-    {
-        LastTimeIn = Get1msTime();
-    }
-#endif // DOS_MODE    
-
-// control of endless loop (may be also in monitor.cpp)
-    if (kbhit())  // has anything been pressed from keyboard ?
-    {       
-   
-     NewChar=(unsigned char)getch();
-     if ((NewChar & 0xff) == 24)  // CTRL-X   pressed
-     {
-      RValue = true; // END mark
-     }
-     if (NewChar == 'd')  // pressed
-     {
-       if (1 == CaptureModeHex) 
-           CaptureModeHex = 1;
-         else
-            CaptureModeHex = 0;
-     }
-    }
-
-
-}while (!RValue);  
-
-#ifdef FILE_OUTPUT
- if (1 == nOpenFileToken)
-   fclose (fi);
-#endif
- 
- // printf ("Application complete.\n");
-
-return 0;
+void PrintIntroduction()
+{
+    std::cout <<
+        "  +-----------------------------------------------------------+\n"
+        "  | This is a time difference utility for batch files.        |\n"
+        "  | Usage: no arguments needed. First run will remember the   |\n"
+        "  | current time. Second run will show you how long time      |\n"
+        "  | passed since first run.                                   |\n"
+        "  |                                                           |\n"
+        "  |                   YS (c) 2007-2026                        |\n"
+        "  +-----------------------------------------------------------+\n";
 }
 
+// "850 ms", "12.345 sec", "1:02:03.456 (h:mm:ss.ms)"
+std::string FormatDuration(nanoseconds elapsed)
+{
+    const auto ms = duration_cast<milliseconds>(elapsed).count();
+    char buf[64];
+
+    if (ms < 1000)
+    {
+        std::snprintf(buf, sizeof(buf), "%lld ms", static_cast<long long>(ms));
+    }
+    else if (ms < 60 * 1000)
+    {
+        std::snprintf(buf, sizeof(buf), "%.3f sec", ms / 1000.0);
+    }
+    else
+    {
+        const auto h = duration_cast<hours>(elapsed);
+        const auto m = duration_cast<minutes>(elapsed - h);
+        const auto s = duration_cast<seconds>(elapsed - h - m);
+        std::snprintf(buf, sizeof(buf), "%lld:%02lld:%02lld.%03lld (h:mm:ss.ms)",
+                      static_cast<long long>(h.count()),
+                      static_cast<long long>(m.count()),
+                      static_cast<long long>(s.count()),
+                      static_cast<long long>(ms % 1000));
+    }
+    return buf;
+}
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    if (argc > 1)
+    {
+        const std::string arg = argv[1];
+        if (arg == "/?" || arg == "-?" || arg == "-h" || arg == "--help" || arg == "help")
+        {
+            PrintIntroduction();
+            return 0;
+        }
+    }
+
+    const auto now = Clock::now().time_since_epoch();
+
+    std::ifstream inTmpTimestampFile(kStampFile);
+    if (inTmpTimestampFile)
+    {
+        // Second run: read the stored time, print the difference, remove the file.
+        long long startNs = 0;
+        inTmpTimestampFile >> startNs;
+        inTmpTimestampFile.close();
+        std::remove(kStampFile);
+
+        const auto elapsed = duration_cast<nanoseconds>(now) - nanoseconds(startNs);
+        if (elapsed.count() < 0)
+        {
+            // steady_clock restarts on reboot - the stored value is meaningless.
+            std::cerr << "Invalid start time in " << kStampFile << " (system rebooted?)\n";
+            return 1;
+        }
+
+        std::cout << "Operation took " << FormatDuration(elapsed) << ".\n";
+        return 0;
+    }
+
+    // First run: remember the current time.
+    std::ofstream outTmpTimestampFile(kStampFile);
+    outTmpTimestampFile << duration_cast<nanoseconds>(now).count() << '\n';
+    if (!outTmpTimestampFile)
+    {
+        std::cerr << "Error during save to file " << kStampFile << '\n';
+        return 1;
+    }
+    return 0;
+}
