@@ -164,6 +164,7 @@ int main(int argc, char *argv[], char *envp[])
     std::cout << std::endl;
     ostringstream sStr;
     map_test();
+    hash_search_test();
 
     int n_total = Add(23, 16);
     long l_total = Add<long>(10245, 35234);

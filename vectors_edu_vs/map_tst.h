@@ -5,7 +5,9 @@
 // Description:
 //==========================================================
 #include "gen.h"
+#include <unordered_map>
 
 void map_test ();
+void hash_search_test();
 
 #endif
